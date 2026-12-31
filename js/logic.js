@@ -7,7 +7,7 @@ const OPS = ['+', '-', '*', '/'];
 export const SYMBOL = { '+': '+', '-': '−', '*': '×', '/': '÷', '(': '(', ')': ')' };
 export const pretty = (expr) => (String(expr).match(/\d+|[-+*/()]/g) || []).map((t) => SYMBOL[t] || t).join(' ').replace(/\( /g, '(').replace(/ \)/g, ')');
 
-/* ---------- Pecahan, supaya 8 ÷ (3 − 8 ÷ 3) tepat 24 ---------- */
+/* ---------- Hitung tepat; hasil tiap operasi wajib bilangan bulat (tanpa pecahan/koma) ---------- */
 const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
 const frac = (n, d = 1) => {
   if (d === 0) return null;
@@ -16,10 +16,12 @@ const frac = (n, d = 1) => {
 };
 function apply(op, a, b) {
   if (!a || !b) return null;
-  if (op === '+') return frac(a[0] * b[1] + b[0] * a[1], a[1] * b[1]);
-  if (op === '-') return frac(a[0] * b[1] - b[0] * a[1], a[1] * b[1]);
-  if (op === '*') return frac(a[0] * b[0], a[1] * b[1]);
-  return frac(a[0] * b[1], a[1] * b[0]);
+  let v;
+  if (op === '+') v = frac(a[0] + b[0]);
+  else if (op === '-') v = frac(a[0] - b[0]);
+  else if (op === '*') v = frac(a[0] * b[0]);
+  else v = b[0] !== 0 && a[0] % b[0] === 0 ? frac(a[0] / b[0]) : null; // bagi harus habis
+  return v;
 }
 const isTarget = (v) => !!v && v[0] === TARGET && v[1] === 1;
 

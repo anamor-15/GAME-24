@@ -5,14 +5,23 @@ import { Room, isCorrect, evaluate, solve, puzzlePool, pointsFor, allSolutions, 
 
 test('pemeriksa jawaban', () => {
   assert.ok(isCorrect('6*4*1*1', [1, 1, 4, 6], false));
-  assert.ok(isCorrect('8/(3-8/3)', [3, 3, 8, 8], true));
-  assert.ok(!isCorrect('8/(3-8/3)', [3, 3, 8, 8], false), 'kurung ditolak bila dimatikan');
+  assert.ok(isCorrect('8*(4-1)*1', [1, 1, 4, 8], true));
+  assert.ok(!isCorrect('8*(4-1)*1', [1, 1, 4, 8], false), 'kurung ditolak bila dimatikan');
   assert.ok(!isCorrect('8+8+8', [3, 3, 8, 8], true), 'harus empat angka');
   assert.ok(!isCorrect('8*3*1*1', [1, 2, 3, 8], true), 'angka harus sama dengan soal');
   for (const bad of ['', '12+4', '1++2', '(1+2', '1/(2-2)+3', 'alert(1)']) {
     const r = evaluate(bad);
     assert.ok(!r || r.value === null, bad);
   }
+});
+
+test('hasil tiap operasi wajib bilangan bulat', () => {
+  assert.ok(!isCorrect('8/(3-8/3)', [3, 3, 8, 8], true), '8/3 adalah pecahan');
+  assert.equal(evaluate('6/4*4').value, null, '6/4 = 1,5 tidak boleh, walau akhirnya 6');
+  assert.equal(evaluate('7/2').value, null);
+  assert.deepEqual(evaluate('8/4*3').value, [6, 1]);
+  assert.deepEqual(evaluate('2-9+5').value, [-2, 1], 'hasil antara negatif tetap bilangan bulat');
+  assert.ok(!puzzlePool(true).some((n) => n.join() === '3,3,8,8'), '3,3,8,8 hanya bisa lewat pecahan, jadi tidak jadi soal');
 });
 
 test('setiap soal di kedua mode punya jawaban yang lolos pemeriksa', () => {
@@ -244,14 +253,33 @@ test('ejekan banyak pemain memakai satu kalimat gabungan', () => {
 const calc = (expr) => Function(`"use strict"; return (${expr});`)();
 const numsIn = (expr) => expr.match(/\d+/g).map(Number).sort((a, b) => a - b).join();
 
+// Periksa lewat evaluator: setiap pembagian dalam ekspresi harus habis. Angka 10-13 diganti pengganti 1 digit tak berpengaruh,
+// jadi cukup cek dengan menghitung ulang tiap sub-ekspresi pembagi lewat pecahan dari Function.
+const integerSteps = (expr) => {
+  let ok = true;
+  const probe = expr.replace(/\d+/g, (m) => `N(${m})`);
+  const N = (x) => ({ n: x, d: 1 });
+  const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
+  const mk = (n, d) => { if (d === 0) { ok = false; return { n: 0, d: 1 }; } const g = gcd(n, d); return { n: (d < 0 ? -n : n) / g, d: Math.abs(d) / g }; };
+  const ops = { add: (a, b) => mk(a.n * b.d + b.n * a.d, a.d * b.d), sub: (a, b) => mk(a.n * b.d - b.n * a.d, a.d * b.d), mul: (a, b) => mk(a.n * b.n, a.d * b.d), div: (a, b) => { const r = mk(a.n * b.d, a.d * b.n); if (r.d !== 1) ok = false; return r; } };
+  // ubah ekspresi infiks menjadi panggilan fungsi dengan parser kecil
+  let i = 0; const src = probe;
+  const sum = () => { let v = term(); while (src[i] === '+' || src[i] === '-') v = ops[src[i++] === '+' ? 'add' : 'sub'](v, term()); return v; };
+  const term = () => { let v = fac(); while (src[i] === '*' || src[i] === '/') v = ops[src[i++] === '*' ? 'mul' : 'div'](v, fac()); return v; };
+  const fac = () => { if (src[i] === '(') { i++; const v = sum(); i++; return v; } i += 2; let j = i; while (src[j] !== ')') j++; const v = N(+src.slice(i, j)); i = j + 1; return v; };
+  sum();
+  return ok;
+};
+
 test('solver: semua jawaban benar-benar 24 dan memakai keempat kartu', () => {
   for (const n of [[1, 2, 3, 4], [3, 3, 8, 8], [10, 10, 4, 4], [13, 12, 1, 1], [5, 5, 5, 1], [11, 11, 2, 12], [9, 9, 9, 9]]) {
     for (const { expr } of allSolutions(n)) {
       assert.ok(Math.abs(calc(expr) - 24) < 1e-9, `${n} ${expr}`);
+      assert.ok(!/\//.test(expr) || integerSteps(expr), `${n} ${expr}`);
       assert.equal(numsIn(expr), [...n].sort((a, b) => a - b).join(), `${n} ${expr}`);
     }
   }
-  assert.deepEqual(allSolutions([3, 3, 8, 8]).map((s) => s.expr), ['8/(3-8/3)']);
+  assert.deepEqual(allSolutions([3, 3, 8, 8]), [], 'satu-satunya cara memakai pecahan');
   assert.deepEqual(allSolutions([1, 1, 1, 1]), []);
   assert.deepEqual(allSolutions([13, 13, 13, 13]), []);
   assert.equal(allSolutions([1, 2, 3, 4])[0].expr, '1*2*3*4', 'yang paling sederhana lebih dulu');
@@ -274,13 +302,13 @@ test('soal solo acak tidak mengulang yang baru keluar', () => {
   }
 });
 
-test('solver lengkap untuk semua 1820 kombinasi kartu A-K (pembanding bilangan desimal)', () => {
+test('solver lengkap untuk semua 1820 kombinasi kartu A-K (hanya hasil bilangan bulat)', () => {
   const reach = (xs) => {
     if (xs.length === 1) return Math.abs(xs[0] - 24) < 1e-9;
     for (let i = 0; i < xs.length; i++) for (let j = 0; j < xs.length; j++) {
       if (i === j) continue;
       const rest = xs.filter((_, k) => k !== i && k !== j), a = xs[i], b = xs[j];
-      for (const v of [a + b, a - b, a * b, b !== 0 ? a / b : null]) if (v !== null && reach([...rest, v])) return true;
+      for (const v of [a + b, a - b, a * b, b !== 0 && a % b === 0 ? a / b : null]) if (v !== null && reach([...rest, v])) return true;
     }
     return false;
   };

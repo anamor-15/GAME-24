@@ -38,6 +38,15 @@ Ikon pemain: 4 pemain pertama di pojok layar, pemain ke-5 dan seterusnya berjaja
 | Ditantang, jawaban benar | 2 |
 | Ditantang, jawaban salah | −2 |
 
+## Layar memuat dan watermark
+Saat game dibuka tampil layar pembuka (logo, animasi, tulisan **@anamorAsset**). Layar serupa muncul lagi saat menyambung
+ke room. Tulisan watermark ada di `index.html` (elemen `.watermark`); ubah di situ kalau perlu.
+
+## Aturan bilangan bulat
+Hasil **setiap** operasi harus bilangan bulat, termasuk hasil antara. 8 ÷ 4 boleh, 8 ÷ 3 tidak boleh, dan jawaban
+seperti 8 ÷ (3 − 8 ÷ 3) dianggap salah. Soal hanya dipilih dari kombinasi yang punya jalan keluar bilangan bulat
+(tanpa kurung 195 soal, dengan kurung 397 soal). Alat Cek kartu 24 memakai aturan yang sama.
+
 ## Efek suara
 Semua suara dibuat langsung oleh browser (tanpa file audio): detak jam di 10 detik terakhir, bel saat ada pemain
 yang tahu, sorakan "buuu" dan tawa mengejek, bunyi waktu habis, tepuk tangan, dan lainnya. Tombol speaker di
