@@ -17,6 +17,12 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <div id="loader" class="on" role="status" aria-live="polite" aria-label="Memuat">
+    <img class="l-logo" src="icons/logo.svg" alt="" width="120" height="120">
+    <div class="l-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <p id="loader-text">Memuat game…</p>
+    <p class="watermark">@anamorAsset</p>
+  </div>
   <div id="banner" role="status" hidden></div>
   <div id="toasts" aria-live="assertive"></div>
   <main id="app"></main>

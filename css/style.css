@@ -375,3 +375,26 @@ dialog .rank { color: var(--blue); }
 .ways { display: flex; flex-direction: column; gap: 6px; }
 .ways li { background: var(--soft); border-radius: 12px; padding: 8px 12px; font: 700 20px var(--display); overflow-wrap: anywhere; }
 .ways small { font: 600 14px Figtree, sans-serif; color: var(--muted); }
+
+/* Layar memuat: muncul saat game dibuka dan saat menyambung ke room */
+#loader {
+  position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: var(--blue); text-align: center; padding: 24px 24px calc(env(safe-area-inset-bottom) + 64px);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .3s ease, visibility 0s .3s;
+}
+#loader.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .2s ease, visibility 0s; }
+#loader.on.soon { transition: opacity .25s ease .35s, visibility 0s .35s; } /* sambungan cepat tidak berkedip */
+#loader:not(.on) { transition-delay: 0s, .3s; }
+.l-logo { width: min(34vw, 132px); height: auto; animation: l-float 1.8s ease-in-out infinite; }
+.l-dots { display: flex; gap: 9px; }
+.l-dots i { width: 11px; height: 11px; border-radius: 3px; background: var(--sun); transform: rotate(45deg); animation: l-blink 1.2s ease-in-out infinite; }
+.l-dots i:nth-child(2) { animation-delay: .15s; } .l-dots i:nth-child(3) { animation-delay: .3s; } .l-dots i:nth-child(4) { animation-delay: .45s; }
+#loader-text { font-weight: 700; font-size: 17px; letter-spacing: .01em; }
+.watermark {
+  position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 22px);
+  font-weight: 700; font-size: 14px; letter-spacing: .06em; color: rgba(255, 255, 255, .62); user-select: none;
+}
+@keyframes l-float { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-8px) rotate(2deg); } }
+@keyframes l-blink { 0%, 100% { opacity: .25; transform: rotate(45deg) scale(.8); } 40% { opacity: 1; transform: rotate(45deg) scale(1.15); } }
+@media (max-height: 520px) { .l-logo { width: 72px; } }

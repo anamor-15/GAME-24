@@ -1,5 +1,5 @@
 // Ambil dari internet dulu (agar update cepat sampai), pakai cache bila offline.
-const CACHE = 'game24-v3';
+const CACHE = 'game24-v5';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/logic.js', 'js/net.js', 'js/config.js', 'js/sound.js', 'vendor/mqtt.min.js',

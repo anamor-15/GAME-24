@@ -19,7 +19,7 @@ let draftRound = '';
 let sent = null;    // jawaban "saya tahu" yang sudah ditekan {round, expr}
 let myPick = '';    // pemain yang kutantang (bila aku penentu)
 let myDone = '';
-let deadline = 0, lastHeard = 0, connected = true, timers = [], lastHtml = '', busy = false, notice = '';
+let booting = true, deadline = 0, lastHeard = 0, connected = true, timers = [], lastHtml = '', busy = false, notice = '';
 let installPrompt = null, wakeLock = null;
 let chatLog = [], unread = 0, bubbles = {}, seenChat = new Set(), popupTimer = 0;
 const fresh = new Set(); // pemain yang baru saja menekan bel: ikonnya dianimasikan sekali
@@ -666,7 +666,7 @@ function soloView() {
       <button class="btn primary big" data-act="snext">Soal berikutnya</button></div>`;
   } else if (solo.status === 'wrong') {
     lower = `<div class="panel wrong"><h2>Belum tepat</h2>
-      <p>${solo.value ? `Hasilnya <b>${esc(solo.value)}</b>, bukan 24.` : 'Ada pembagian dengan nol.'}</p>
+      <p>${solo.value ? `Hasilnya <b>${esc(solo.value)}</b>, bukan 24.` : 'Ada hasil pecahan atau pembagian dengan nol. Semua hasil operasi harus bilangan bulat.'}</p>
       <div class="duo"><button class="btn primary" data-act="sretry">Coba lagi</button><button class="btn" data-act="sshow">Lihat jawaban</button></div></div>`;
   } else {
     lower = `<div class="panel shown"><h2>Salah satu jawaban</h2>
@@ -712,7 +712,7 @@ function solverView() {
       <ul class="ways">${list.map((w) => `<li>${esc(pretty(w.expr))} <small>= 24</small></li>`).join('')}</ul>
       ${r.length > list.length ? `<button class="btn small ghost" data-act="allWays">Lihat semua (${r.length})</button>` : ''}`;
   } else {
-    result = `<div class="verdict no"><strong>Tidak bisa jadi 24</strong><span>Tidak ada susunan + − × ÷ dari keempat kartu ini yang hasilnya 24. Tarik kartu lagi.</span></div>`;
+    result = `<div class="verdict no"><strong>Tidak bisa jadi 24</strong><span>Tidak ada susunan + − × ÷ dengan hasil bilangan bulat dari keempat kartu ini yang hasilnya 24. Tarik kartu lagi.</span></div>`;
   }
   return `
   <section class="screen solver">
@@ -735,7 +735,19 @@ function solverView() {
   </section>`;
 }
 
+/** Layar memuat: saat game dibuka, dan saat menyambung ke room. */
+function syncLoader() {
+  const text = booting ? 'Memuat game…' : busy ? 'Menyambungkan ke room…' : '';
+  const el = $('#loader');
+  if (!el) return;
+  if (text) $('#loader-text').textContent = text;
+  el.classList.toggle('on', !!text);
+  el.classList.toggle('soon', !booting); // layar pembuka langsung tampil; layar sambungan menunggu sebentar
+  el.setAttribute('aria-hidden', text ? 'false' : 'true');
+}
+
 function render() {
+  syncLoader();
   const views = { lobby: lobbyView, play: playView, challenge: challengeView, reveal: revealView, final: finalView };
   const html = state && me ? views[state.phase]() : screen === 'solo' && solo ? soloView() : screen === 'solver' ? solverView() : homeView();
   if (html !== lastHtml) {
@@ -787,6 +799,7 @@ const RULES = `<h2>Cara main</h2>
   <ul class="rules">
     <li>Tiap sesi ada 4 angka (1–9). Pakai semuanya, masing-masing sekali, dengan + − × ÷ sampai hasilnya 24.</li>
     <li>Kali dan bagi dihitung lebih dulu daripada tambah dan kurang.</li>
+    <li>Hasil setiap operasi harus <b>bilangan bulat</b>, tanpa pecahan atau koma. Jadi 8 ÷ 4 boleh, 8 ÷ 3 tidak boleh.</li>
     <li>Sudah ketemu? Susun jawabanmu lalu tekan <b>Saya tahu!</b> Ikonmu akan bergetar di layar pemain lain, tapi jawabanmu tidak terlihat.</li>
     <li>Sesi selesai saat waktu habis, atau saat tinggal 1 pemain yang belum menjawab.</li>
     <li>Pemain yang belum tahu: satu orang dipilih acak untuk menentukan siapa yang ditantang (atau melewatinya).</li>
@@ -964,5 +977,9 @@ setInterval(() => { tickClock(); updateBanner(); }, 250);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 render();
+// Layar pembuka tampil minimal ~1 detik sejak halaman dibuka, atau sampai font siap (maksimal 3 detik).
+Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 3000))]).then(() => {
+  setTimeout(() => { booting = false; syncLoader(); }, Math.max(0, 1100 - performance.now()));
+});
 const previous = store.get('sessionStorage', 'g24');
 if (previous?.code) resume(previous);
