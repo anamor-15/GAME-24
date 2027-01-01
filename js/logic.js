@@ -1,3 +1,4 @@
+import { AVATAR_IDS, validAvatar } from './avatars.js';
 // Aturan game: pemeriksa jawaban, pembuat soal, dan jalannya room (dipegang host).
 export const TARGET = 24;
 export const CHALLENGE_MS = 20000;
@@ -239,6 +240,8 @@ export class Room {
       numbers: [], endsAt: 0, players: [], answers: {}, challenges: [], result: null,
       used: [], removed: [], decider: '', chatAt: {}, chatSeq: 0,
     }, data);
+    // Room tersimpan dari versi lama belum punya avatar: bagikan yang masih kosong.
+    for (const p of this.players) if (!validAvatar(p.avatar)) p.avatar = this.freeAvatar('', p.id);
   }
 
   toJSON() { const { random, ...rest } = this; return rest; }
@@ -247,7 +250,13 @@ export class Room {
   playing(p) { return p.from <= this.session; }
 
   /** Mengembalikan alasan penolakan, atau null bila berhasil masuk. */
-  join(id, name, now) {
+  /** Avatar yang diminta dipakai bila valid dan belum diambil pemain lain; kalau tidak, diberi yang masih kosong. */
+  freeAvatar(want, except = '') {
+    const taken = new Set(this.players.filter((p) => p.id !== except).map((p) => p.avatar));
+    return validAvatar(want) && !taken.has(want) ? want : AVATAR_IDS.find((a) => !taken.has(a)) || AVATAR_IDS[0];
+  }
+
+  join(id, name, now, avatar) {
     if (typeof id !== 'string' || !id || id.length > 40) return 'invalid';
     if (this.removed.includes(id)) return 'removed';
     const old = this.find(id);
@@ -256,7 +265,7 @@ export class Room {
     let unique = cleanName(name);
     for (let n = 2; this.players.some((p) => p.name === unique); n++) unique = `${cleanName(name).slice(0, 11)} ${n}`;
     const late = this.phase === 'lobby' ? 0 : this.phase === 'play' ? this.session : this.session + 1;
-    this.players.push({ id, name: unique, score: 0, online: true, seen: now, from: late, knew: false, done: false });
+    this.players.push({ id, name: unique, avatar: this.freeAvatar(avatar), score: 0, online: true, seen: now, from: late, knew: false, done: false });
     return null;
   }
 
@@ -267,6 +276,14 @@ export class Room {
     const wasOffline = !p.online;
     p.seen = now;
     p.online = true;
+    if (m.t === 'avatar') {
+      if (this.phase !== 'lobby' || !validAvatar(m.avatar)) return wasOffline;
+      const next = this.freeAvatar(m.avatar, p.id);
+      if (next !== m.avatar) return wasOffline; // sudah dipakai pemain lain
+      const changed = p.avatar !== next;
+      p.avatar = next;
+      return changed || wasOffline;
+    }
     if (m.t === 'leave') {
       if (this.phase === 'lobby') this.players = this.players.filter((x) => x !== p);
       else { p.online = false; p.seen = 0; }
@@ -436,12 +453,15 @@ export class Room {
       if (!r.knew && p.online) groups.cemen.push(p);
       else if (r.knew && r.challengers.length && !r.correct) groups.soktau.push(p);
     }
+    // Hanya SATU pop up per sesi. Ada yang ditantang lalu salah: pop up "sok tau" untuknya.
+    // Selain itu (ditantang benar, atau tidak ada tantangan): pop up "cemen" untuk yang tidak menekan bel.
+    const kind = groups.soktau.length ? 'soktau' : groups.cemen.length ? 'cemen' : null;
     const lines = { cemen: (n) => (n > 1 ? CEMEN_BANYAK : CEMEN), soktau: () => SOKTAU };
-    const roasts = ['cemen', 'soktau'].filter((k) => groups[k].length).map((kind) => {
+    const roasts = !kind ? [] : [(() => {
       const list = lines[kind](groups[kind].length);
       const line = list[Math.floor(this.random() * list.length)];
       return { kind, ids: groups[kind].map((p) => p.id), text: line.replace('{n}', () => joinNames(groups[kind].map((p) => p.name))) };
-    });
+    })()];
     this.result = { rows, roasts, example: solve(this.numbers, this.settings.parens) };
     this.phase = 'reveal';
     this.endsAt = 0;

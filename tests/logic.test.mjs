@@ -1,6 +1,7 @@
 // Jalankan: node --test tests/logic.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { AVATARS, validAvatar } from '../js/avatars.js';
 import { Room, isCorrect, evaluate, solve, puzzlePool, pointsFor, allSolutions, joinNames, pretty, randomPuzzle } from '../js/logic.js';
 
 test('pemeriksa jawaban', () => {
@@ -89,12 +90,10 @@ test('waktu habis: penentu dipilih acak dari yang belum tahu, hanya dia yang bol
   assert.equal(score('b'), -2, 'ditantang dan salah: -2');
   assert.equal(score('c') + score('d'), -2, 'yang terlambat: -1 masing-masing');
   const { roasts } = room.result;
-  assert.equal(roasts.length, 2, 'satu pop up: satu baris per jenis ejekan');
-  const cemen = roasts.find((r) => r.kind === 'cemen'), soktau = roasts.find((r) => r.kind === 'soktau');
-  assert.deepEqual(cemen.ids, ['c', 'd']);
-  assert.ok(cemen.text.includes('c & d'), cemen.text);
-  assert.deepEqual(soktau.ids, ['b']);
-  assert.ok(soktau.text.includes('b') && !soktau.text.includes('{n}'));
+  assert.equal(roasts.length, 1, 'hanya satu pop up per sesi');
+  assert.equal(roasts[0].kind, 'soktau', 'ditantang lalu salah: pop up milik yang ditantang, bukan yang cemen');
+  assert.deepEqual(roasts[0].ids, ['b']);
+  assert.ok(roasts[0].text.includes('b') && !roasts[0].text.includes('{n}'));
 });
 
 test('ditantang dan benar dapat 2 poin, tanpa ejekan sok tau', () => {
@@ -106,7 +105,21 @@ test('ditantang dan benar dapat 2 poin, tanpa ejekan sok tau', () => {
   msg(room, 'b', 'challenge', { target: 'host' }, 500);
   assert.equal(room.find('host').score, 2);
   assert.equal(room.find('b').score, -1);
-  assert.deepEqual(room.result.roasts.map((r) => r.kind), ['cemen']);
+  assert.deepEqual(room.result.roasts.map((r) => r.kind), ['cemen'], 'ditantang benar: pop up yang tidak menekan bel');
+  assert.deepEqual(room.result.roasts[0].ids, ['b']);
+});
+
+test('tidak ada tantangan (penentu melewati): tetap pop up cemen', () => {
+  const room = setup(['host', 'b', 'c']);
+  room.start(0);
+  know(room, 'host');
+  know(room, 'b');
+  assert.equal(room.phase, 'challenge');
+  msg(room, 'c', 'done', {}, 800);
+  assert.equal(room.phase, 'reveal');
+  assert.equal(room.result.roasts.length, 1);
+  assert.equal(room.result.roasts[0].kind, 'cemen');
+  assert.deepEqual(room.result.roasts[0].ids, ['c']);
 });
 
 test('tinggal 1 pemain yang belum menjawab: sesi langsung selesai, tanpa menunggu waktu', () => {
@@ -319,4 +332,35 @@ test('solver lengkap untuk semua 1820 kombinasi kartu A-K (hanya hasil bilangan 
     if (expected) possible++;
   }
   console.log('kombinasi kartu yang bisa jadi 24:', possible, 'dari 1820');
+});
+
+test('avatar: unik per pemain, bisa diganti di lobi, tidak bisa merebut milik orang lain', () => {
+  const room = new Room({ code: 'ABCDE', hostId: 'host' });
+  assert.equal(room.join('host', 'Host', 0, 'roket'), null);
+  assert.equal(room.join('b', 'B', 0, 'roket'), null);
+  assert.equal(room.find('host').avatar, 'roket');
+  assert.notEqual(room.find('b').avatar, 'roket', 'yang sudah dipakai diganti otomatis');
+  assert.ok(validAvatar(room.find('b').avatar));
+  assert.equal(room.join('c', 'C', 0, 'bukan-avatar'), null);
+  assert.ok(validAvatar(room.find('c').avatar), 'avatar tidak dikenal diganti otomatis');
+  assert.equal(msg(room, 'b', 'avatar', { avatar: 'roket' }, 1), false, 'milik host tidak bisa direbut');
+  assert.notEqual(room.find('b').avatar, 'roket');
+  assert.equal(msg(room, 'b', 'avatar', { avatar: 'kado' }, 2), true);
+  assert.equal(room.find('b').avatar, 'kado');
+  assert.equal(msg(room, 'host', 'avatar', { avatar: 'roket' }, 3), false, 'pilihan sama dengan sekarang: tidak berubah');
+  assert.equal(room.join('b', 'B', 4, 'pizza'), null, 'masuk ulang tidak mengubah avatar');
+  assert.equal(room.find('b').avatar, 'kado');
+  room.players.push(...[]);
+  const saved = JSON.parse(JSON.stringify(room));
+  saved.players.forEach((p) => delete p.avatar);
+  const old = new Room(saved);
+  assert.equal(new Set(old.players.map((p) => p.avatar)).size, old.players.length, 'room lama: semua dapat avatar berbeda');
+});
+
+test('avatar: 12 pemain semuanya kebagian avatar berbeda, tidak memakai wajah/hewan', () => {
+  const room = new Room({ code: 'ABCDE', hostId: 'p0' });
+  room.setSettings({ maxPlayers: 12 });
+  for (let i = 0; i < 12; i++) assert.equal(room.join(`p${i}`, `P${i}`, 0, 'roket'), null);
+  assert.equal(new Set(room.players.map((p) => p.avatar)).size, 12);
+  assert.ok(AVATARS.length >= 12);
 });

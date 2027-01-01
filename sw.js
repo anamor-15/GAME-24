@@ -1,8 +1,9 @@
 // Ambil dari internet dulu (agar update cepat sampai), pakai cache bila offline.
-const CACHE = 'game24-v5';
+const CACHE = 'game24-v6';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/app.js', 'js/logic.js', 'js/net.js', 'js/config.js', 'js/sound.js', 'vendor/mqtt.min.js',
+  'js/app.js', 'js/logic.js', 'js/net.js', 'js/config.js', 'js/sound.js',
+  'js/avatars.js', 'vendor/mqtt.min.js',
   'fonts/bricolage-700.woff2', 'fonts/bricolage-800.woff2',
   'fonts/figtree-400.woff2', 'fonts/figtree-600.woff2', 'fonts/figtree-700.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/logo.svg', 'icons/icon.svg',
