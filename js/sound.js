@@ -81,45 +81,6 @@ function burst(ctx, out, { t, dur, f, q = 1, type = 'bandpass', peak = 0.3, f1 =
   src.stop(t + dur + 0.05);
 }
 
-/** Suara "orang": gelombang gigi gergaji yang dibentuk formant (a, o, u), untuk sorakan dan tawa. */
-function voice(ctx, out, { t, dur, f0, f1 = f0, formants, peak = 0.1, attack = 0.05, release = 0.15, vibrato = 0, detune = 0 }) {
-  const osc = ctx.createOscillator(), sum = ctx.createGain(), env = ctx.createGain();
-  osc.type = 'sawtooth';
-  osc.detune.value = detune;
-  osc.frequency.setValueAtTime(f0, t);
-  osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
-  if (vibrato) {
-    const lfo = ctx.createOscillator(), depth = ctx.createGain();
-    lfo.frequency.value = 5 + Math.random();
-    depth.gain.value = f0 * vibrato;
-    lfo.connect(depth);
-    depth.connect(osc.frequency);
-    lfo.start(t);
-    lfo.stop(t + dur + 0.1);
-  }
-  for (const [f, q, gain] of formants) {
-    const bp = ctx.createBiquadFilter(), fg = ctx.createGain();
-    bp.type = 'bandpass';
-    bp.frequency.value = f;
-    bp.Q.value = q;
-    fg.gain.value = gain;
-    osc.connect(bp);
-    bp.connect(fg);
-    fg.connect(sum);
-  }
-  env.gain.setValueAtTime(FLOOR, t);
-  env.gain.exponentialRampToValueAtTime(peak, t + attack);
-  env.gain.setValueAtTime(peak, Math.max(t + attack, t + dur - release));
-  env.gain.exponentialRampToValueAtTime(FLOOR, t + dur);
-  sum.connect(env);
-  env.connect(out);
-  osc.start(t);
-  osc.stop(t + dur + 0.05);
-}
-
-const OO = [[300, 9, 5], [800, 10, 2]];
-const AA = [[780, 7, 5], [1250, 8, 3]];
-
 /* ---------- Daftar suara ---------- */
 export const SOUNDS = {
   // Detak jam: tik dan tok bergantian, makin keras saat tinggal 3 detik.
@@ -192,30 +153,23 @@ export const SOUNDS = {
     burst(ctx, out, { t: t + 0.56, dur: 0.25, f: 900, q: 0.7, peak: 0.25 });
   },
 
-  // Penonton: "ooooh" saat ada yang ditantang.
+  // Ada yang ditantang: sapuan naik lalu "tung" pendek, terasa tegang tapi seru.
   ooh(ctx, out, t) {
-    [-14, 0, 14].forEach((detune, i) => voice(ctx, out, {
-      t, dur: 1.1, f0: 190 + i * 12, f1: 250 + i * 14, formants: OO, peak: 0.08, attack: 0.25, release: 0.45, vibrato: 0.012, detune,
-    }));
-    burst(ctx, out, { t, dur: 1, f: 900, q: 0.6, peak: 0.04 });
+    tone(ctx, out, { type: 'sawtooth', f0: 180, f1: 760, t, dur: 0.5, peak: 0.07, attack: 0.15 });
+    burst(ctx, out, { t, dur: 0.5, f: 1800, f1: 5200, q: 0.8, peak: 0.07 });
+    tone(ctx, out, { type: 'triangle', f0: 392, t: t + 0.55, dur: 0.3, peak: 0.2 });
+    tone(ctx, out, { type: 'triangle', f0: 523, t: t + 0.62, dur: 0.45, peak: 0.2 });
   },
 
-  // Sorakan "booo" untuk yang tidak bisa menjawab.
-  boo(ctx, out, t) {
-    [[1, 0], [0.96, 18], [1.05, -20], [0.88, 8], [1.12, -10]].forEach(([k, detune]) => voice(ctx, out, {
-      t: t + Math.random() * 0.08, dur: 1.6, f0: 165 * k, f1: 112 * k, formants: OO, peak: 0.07, attack: 0.3, release: 0.6, vibrato: 0.015, detune,
-    }));
-    burst(ctx, out, { t, dur: 1.5, f: 1100, q: 0.6, peak: 0.05 });
-  },
-
-  // Tawa mengejek: "ha-ha-ha-ha-ha".
-  laugh(ctx, out, t) {
-    for (let i = 0; i < 6; i++) {
-      const at = t + i * 0.2, base = 330 - i * 12, peak = 0.12 - i * 0.008;
-      voice(ctx, out, { t: at, dur: 0.15, f0: base, f1: base * 0.78, formants: AA, peak, attack: 0.012, release: 0.09 });
-      voice(ctx, out, { t: at + 0.03, dur: 0.15, f0: base * 0.62, f1: base * 0.5, formants: AA, peak: peak * 0.8, attack: 0.012, release: 0.09 });
-    }
-    voice(ctx, out, { t: t + 1.25, dur: 0.5, f0: 280, f1: 200, formants: AA, peak: 0.07, attack: 0.05, release: 0.3, vibrato: 0.03 });
+  // Pop up akhir sesi: "blup" lalu tiga nada marimba naik, ceria.
+  popup(ctx, out, t) {
+    tone(ctx, out, { f0: 260, f1: 760, t, dur: 0.12, peak: 0.26 });
+    [784, 988, 1319].forEach((f, i) => {
+      tone(ctx, out, { type: 'triangle', f0: f, t: t + 0.12 + i * 0.09, dur: 0.22, peak: 0.24 });
+      tone(ctx, out, { f0: f * 2, t: t + 0.12 + i * 0.09, dur: 0.12, peak: 0.07 });
+    });
+    tone(ctx, out, { f0: 2093, t: t + 0.42, dur: 0.35, peak: 0.1 });
+    burst(ctx, out, { t: t + 0.4, dur: 0.25, f: 7000, q: 1, peak: 0.04 });
   },
 
   // Dapat poin.

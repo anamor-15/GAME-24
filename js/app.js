@@ -1,5 +1,6 @@
 import { Room, LIMITS, CHALLENGE_MS, CHAT_MAX, SYMBOL, pretty, evaluate, isCorrect, solve, allSolutions, randomPuzzle } from './logic.js';
 import { play, unlock, isMuted, setMuted } from './sound.js';
+import { AVATARS, avatarOf, avatarSvg, validAvatar } from './avatars.js';
 import { hostChannel, playerChannel, cleanCode, randomId, CODE_LENGTH } from './net.js';
 
 const $ = (s) => document.querySelector(s);
@@ -21,7 +22,7 @@ let myPick = '';    // pemain yang kutantang (bila aku penentu)
 let myDone = '';
 let booting = true, deadline = 0, lastHeard = 0, connected = true, timers = [], lastHtml = '', busy = false, notice = '';
 let installPrompt = null, wakeLock = null;
-let chatLog = [], unread = 0, bubbles = {}, seenChat = new Set(), popupTimer = 0;
+let chatLog = [], unread = 0, bubbles = {}, seenChat = new Set(), popupTimer = 0, popupOpenedAt = 0;
 const fresh = new Set(); // pemain yang baru saja menekan bel: ikonnya dianimasikan sekali
 let screen = 'home';     // di luar room: home | solo | solver
 let lastTick = -1;
@@ -66,7 +67,7 @@ function hostChat(pid, text) {
 function onHostMessage(_topic, m) {
   const now = Date.now();
   if (m?.t === 'hello') {
-    const reason = room.join(m.pid, m.name, now);
+    const reason = room.join(m.pid, m.name, now, m.avatar);
     if (reason) net.send(`p/${m.pid}`, { t: 'rejected', reason });
     else broadcast();
   } else if (m?.t === 'chat') {
@@ -82,7 +83,7 @@ async function startHost(name, saved) {
   net = ch;
   me = { pid, name, code: ch.code, isHost: true };
   room = new Room(saved?.room || { code: ch.code, hostId: pid });
-  if (!saved) room.join(pid, name, Date.now());
+  if (!saved) room.join(pid, name, Date.now(), myAvatarPref());
   else room.players.forEach((p) => { p.seen = Date.now(); });
   let beat = 0, lastTick = Date.now();
   timers.push(setInterval(() => {
@@ -129,7 +130,7 @@ async function startPlayer(code, name, pid = randomId()) {
   }, setConnected);
   net = ch;
   me = { pid, name, code, isHost: false };
-  const hello = () => net?.send('h', { t: 'hello', pid, name });
+  const hello = () => net?.send('h', { t: 'hello', pid, name, avatar: myAvatarPref() });
   hello();
   const retry = setInterval(hello, 2000);
   const timeout = setTimeout(() => answered.reject(new Error('Room tidak ditemukan. Cek kodenya, dan pastikan host masih membuka game.')), 10000);
@@ -146,7 +147,7 @@ async function startPlayer(code, name, pid = randomId()) {
 function setConnected(ok) {
   connected = ok;
   updateBanner();
-  if (ok && me && !me.isHost && net) net.send('h', { t: 'hello', pid: me.pid, name: me.name });
+  if (ok && me && !me.isHost && net) net.send('h', { t: 'hello', pid: me.pid, name: me.name, avatar: myAvatarPref() });
 }
 
 /* ---------- Menerima keadaan room ---------- */
@@ -211,15 +212,10 @@ function announce(prev, next, prevDeadline = 0) {
 }
 
 function revealSounds(next) {
-  const roasts = next.result?.roasts || [];
-  const cemen = roasts.some((r) => r.kind === 'cemen'), soktau = roasts.some((r) => r.kind === 'soktau');
-  if (cemen) play('boo');
-  if (soktau) later(cemen ? 1700 : 0, () => play('laugh'));
-  if (!cemen && !soktau) {
-    const pts = next.result.rows.find((r) => r.id === me.pid)?.points || 0;
-    if (pts >= 2) play('cheer');
-    else if (pts === 1) play('bell', { n: 0 });
-  }
+  if (next.result?.roasts?.length) return play('popup'); // suara pop up menyertai pop up-nya
+  const pts = next.result.rows.find((r) => r.id === me.pid)?.points || 0;
+  if (pts >= 2) play('cheer');
+  else if (pts === 1) play('bell', { n: 0 });
 }
 
 function popFresh() {
@@ -236,17 +232,20 @@ function toast(html, kind = '') {
   setTimeout(() => el.remove(), 3200);
 }
 
-/* ---------- Pop up ejekan di akhir sesi (satu pop up, tampil di semua pemain) ---------- */
+/* ---------- Pop up ejekan di akhir sesi: satu pop up, tampil di semua pemain ---------- */
+const POPUP_MS = 8500;
 function roast(items) {
   const d = $('#popup');
   clearTimeout(popupTimer);
-  d.innerHTML = `<ul>${items.map((r, i) => {
-    const faces = r.ids.slice(0, 4).map((id) => `<span class="av" style="--c:${colorOf(id)}">${esc(nameOf(id)[0]?.toUpperCase())}</span>`).join('');
-    const more = r.ids.length > 4 ? `<span class="av more">+${r.ids.length - 4}</span>` : '';
-    return `<li class="${r.kind}" style="--d:${i * 250}ms"><span class="faces">${faces}${more}</span><p>${esc(r.text)}</p></li>`;
-  }).join('')}</ul><small>Ketuk untuk menutup</small>`;
+  const r = items[0];
+  const faces = r.ids.slice(0, 4).map((id) => ava(id, 'xl')).join('');
+  const more = r.ids.length > 4 ? `<span class="ava xl more">+${r.ids.length - 4}</span>` : '';
+  d.className = r.kind;
+  d.innerHTML = `<div class="faces">${faces}${more}</div><p>${esc(r.text)}</p>
+    <div class="timebar" aria-hidden="true"><i style="animation-duration:${POPUP_MS}ms"></i></div><small>Ketuk untuk menutup</small>`;
+  popupOpenedAt = Date.now();
   if (!d.open) d.showModal();
-  popupTimer = setTimeout(() => d.open && d.close(), 4200 + items.length * 700);
+  popupTimer = setTimeout(() => d.open && d.close(), POPUP_MS);
   navigator.vibrate?.([60, 40, 60]);
 }
 
@@ -320,9 +319,6 @@ async function keepAwake() {
 }
 
 /* ---------- Tampilan ---------- */
-const COLORS = ['#ffc83d', '#35d09a', '#ff8a5b', '#7bd3ff', '#d9a3ff', '#ff7eb6', '#b6e35a', '#ffa94d', '#5eead4', '#f87171', '#a3a3ff', '#fde047'];
-const colorOf = (id) => COLORS[Math.max(0, state?.players.findIndex((p) => p.id === id)) % COLORS.length];
-
 const ICON_CHAT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg>';
 const ICON_BELL = '<svg class="bell" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>';
 
@@ -337,6 +333,16 @@ const card = (n, cls = '') => `
     <span class="goal">24</span>
   </div>`;
 
+/* ---------- Avatar benda ---------- */
+function myAvatarPref() {
+  let a = store.get('localStorage', 'g24avatar');
+  if (!validAvatar(a)) { a = AVATARS[Math.floor(Math.random() * AVATARS.length)].id; store.set('localStorage', 'g24avatar', a); }
+  return a;
+}
+const avatarIdOf = (id) => state?.players.find((p) => p.id === id)?.avatar;
+/** Lingkaran avatar milik pemain (ukuran lewat --s). */
+const ava = (id, cls = '') => `<span class="ava ${cls}" style="--c:${avatarOf(avatarIdOf(id)).bg}">${avatarSvg(avatarIdOf(id))}</span>`;
+
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 
 function homeView() {
@@ -350,8 +356,13 @@ function homeView() {
     <p class="lead">Olah empat angka sampai jadi 24. Siapa cepat, tekan bel. Berani bohong? Siap-siap ditantang.</p>
     ${notice ? `<p class="notice" role="alert">${esc(notice)}</p>` : ''}
     ${resumable ? `<button class="btn ghost" data-act="resume">Kembali ke room ${esc(saved.code)}</button>` : ''}
-    <label for="name">Nama kamu</label>
-    <input id="name" maxlength="14" autocomplete="nickname" placeholder="Tulis nama" value="${esc(store.get('localStorage', 'g24name') || '')}">
+    <div class="who">
+      <button class="ava big pick" data-act="pickAvatar" aria-label="Pilih avatar, sekarang ${esc(avatarOf(myAvatarPref()).name)}">${avatarSvg(myAvatarPref())}<i class="edit" aria-hidden="true">Ganti</i></button>
+      <div class="field">
+        <label for="name">Nama kamu</label>
+        <input id="name" maxlength="14" autocomplete="nickname" placeholder="Tulis nama" value="${esc(store.get('localStorage', 'g24name') || '')}">
+      </div>
+    </div>
     <div class="join">
       <label for="code">Kode room</label>
       <div class="row">
@@ -411,7 +422,9 @@ function lobbyView() {
     <ul class="roster">
       ${players.map((p) => `
         <li class="${p.online ? '' : 'off'}">
-          <span class="avatar" style="--c:${colorOf(p.id)}">${esc(p.name[0]?.toUpperCase())}</span>
+          ${p.id === me.pid
+            ? `<button class="ava pick" data-act="pickAvatar" style="--c:${avatarOf(p.avatar).bg}" aria-label="Ganti avatar, sekarang ${esc(avatarOf(p.avatar).name)}">${avatarSvg(p.avatar)}<i class="edit" aria-hidden="true">Ganti</i></button>`
+            : ava(p.id)}
           <span class="pname">${esc(p.name)}${p.id === me.pid ? ' (kamu)' : ''}</span>
           ${p.id === state.hostId ? '<span class="tag">Host</span>' : !p.online ? '<span class="tag">Terputus</span>' : ''}
           ${me.isHost && p.id !== me.pid ? `<button class="kick" data-act="kick" data-id="${esc(p.id)}" aria-label="Keluarkan ${esc(p.name)}">×</button>` : ''}
@@ -448,9 +461,9 @@ function avatar(p, slot) {
   const bubble = b && b.until > Date.now() ? `<div class="bubble">${esc(b.text)}</div>` : '';
   const cls = ['pl', slot, p.knew && 'knew', !p.online && 'off', p.id === me.pid && 'me', p.from > state.session && 'later',
     state.phase === 'challenge' && state.decider === p.id && 'decider'].filter(Boolean).join(' ');
-  return `<div class="${cls}" data-id="${esc(p.id)}" style="--c:${colorOf(p.id)}" role="img"
+  return `<div class="${cls}" data-id="${esc(p.id)}" style="--c:${avatarOf(p.avatar).bg}" role="img"
       aria-label="${esc(p.name)}${p.knew ? ', sudah menekan bel' : ''}${state.phase === 'challenge' && state.decider === p.id ? ', penentu tantangan' : ''}">
-    <span class="face">${esc(p.name[0]?.toUpperCase())}</span>${ICON_BELL}<span class="q">?</span>
+    <span class="face">${avatarSvg(p.avatar)}</span>${ICON_BELL}<span class="q">?</span>
     <span class="pn">${p.id === me.pid ? 'Kamu' : esc(p.name)}</span>${bubble}
   </div>`;
 }
@@ -547,7 +560,7 @@ function challengeView() {
     <p class="lead">${esc(lead)}</p>
     ${amDecider ? `<ul class="targets">
       ${knowers.map((k) => `<li>
-        <span class="dot" style="--c:${colorOf(k.id)}"></span>
+        ${ava(k.id, 'sm')}
         <span class="pname">${esc(k.name)}</span>
         <button class="btn small challenge" data-act="challenge" data-id="${esc(k.id)}" ${decided ? 'disabled' : ''}>${picked === k.id ? 'Ditantang' : 'Tantang'}</button>
       </li>`).join('')}
@@ -564,7 +577,10 @@ const scoreList = () => {
   let rank = 0, last = null;
   return `<ol class="scores">${ranking().map((p, i) => {
     if (p.score !== last) { rank = i + 1; last = p.score; }
-    return `<li class="${p.id === me.pid ? 'me' : ''}"><span class="rank">${rank}</span><span class="pname">${esc(p.name)}</span><b>${p.score < 0 ? '−' + Math.abs(p.score) : p.score}</b></li>`;
+    const pts = p.score < 0 ? '−' + Math.abs(p.score) : String(p.score);
+    return `<li class="${[p.id === me.pid && 'me', rank <= 3 && `r${rank}`, p.score < 0 && 'neg', !p.online && 'off'].filter(Boolean).join(' ')}">
+      <span class="pos">${rank}</span>${ava(p.id)}<span class="pname">${esc(p.name)}${p.id === me.pid ? ' <small>kamu</small>' : ''}</span><b class="pts">${pts}</b>
+    </li>`;
   }).join('')}</ol>`;
 };
 
@@ -586,6 +602,7 @@ function revealView() {
       ${rows.map((r) => {
         const [cls, text] = verdict(r);
         return `<li class="${cls}">
+          ${ava(r.id)}
           <div><strong>${esc(nameOf(r.id))}</strong>
             ${r.expr ? `<code>${esc(pretty(r.expr))}</code>` : ''}
             <small>${text}${r.challengers.length ? ` (ditantang ${r.challengers.map((id) => esc(nameOf(id))).join(', ')})` : ''}</small></div>
@@ -610,6 +627,7 @@ function finalView() {
   <section class="screen final">
     ${header('Akhir ronde')}
     <div class="winner">
+      ${winners.length ? `<div class="crowd">${winners.map((w) => ava(w.id, 'lg')).join('')}</div>` : ''}
       <span>${winners.length > 1 ? 'Seri! Pemenangnya' : winners.length ? 'Pemenangnya' : 'Belum ada pemenang'}</span>
       <h1>${winners.length ? winners.map((w) => esc(w.name)).join(' & ') : 'Semua 0 poin'}</h1>
       ${winners.length ? `<p>${top < 0 ? '−' + Math.abs(top) : top} poin dari ${state.settings.sessions} sesi</p>` : ''}
@@ -851,6 +869,30 @@ const actions = {
     enter(() => startPlayer(code, name));
   },
   resume() { resume(store.get('localStorage', 'g24')); },
+  pickAvatar() {
+    const mineNow = state ? avatarIdOf(me.pid) : myAvatarPref();
+    const owner = (id) => state?.players.find((p) => p.avatar === id && p.id !== me.pid);
+    // Di beranda, nama yang sudah diketik jangan hilang saat layar digambar ulang.
+    const typed = $('#name')?.value.trim().slice(0, 14);
+    if (typed) store.set('localStorage', 'g24name', typed);
+    sheet(`<h2>Pilih avatar</h2>
+      <div class="avatar-grid" role="radiogroup" aria-label="Avatar">
+        ${AVATARS.map((a) => {
+          const taken = owner(a.id);
+          return `<button class="opt ${a.id === mineNow ? 'on' : ''}" role="radio" aria-checked="${a.id === mineNow}" data-act="setAvatar" data-id="${a.id}" ${taken ? 'disabled' : ''}>
+            <span class="ava xl" style="--c:${a.bg}">${avatarSvg(a.id)}</span><small>${taken ? esc(taken.name) : esc(a.name)}</small></button>`;
+        }).join('')}
+      </div>
+      ${state ? '<p class="hint">Avatar yang sudah dipakai pemain lain tidak bisa dipilih.</p>' : '<p class="hint">Avatar ini dipakai saat membuat atau masuk room.</p>'}`);
+  },
+  setAvatar(el) {
+    const id = el.dataset.id;
+    if (!validAvatar(id)) return;
+    store.set('localStorage', 'g24avatar', id);
+    $('#sheet').close();
+    if (state && me) toHost({ t: 'avatar', avatar: id });
+    else render();
+  },
   rules() { sheet(RULES); },
   install: installHelp,
   close() { $('#sheet').close(); },
@@ -955,7 +997,8 @@ document.addEventListener('submit', (e) => {
   sendChat($('#chatinput').value);
   $('#chatinput').value = '';
 });
-$('#popup').addEventListener('click', () => $('#popup').close());
+// Ketukan pertama diabaikan sebentar supaya pop up tidak tertutup tanpa sengaja oleh jari yang masih menekan tombol.
+$('#popup').addEventListener('click', () => { if (Date.now() - popupOpenedAt > 1200) $('#popup').close(); });
 $('#quick').innerHTML = QUICK.map((t) => `<button type="button" data-act="quick" data-text="${esc(t)}">${esc(t)}</button>`).join('');
 $('#chatinput').maxLength = CHAT_MAX;
 for (const ev of ['pointerdown', 'keydown', 'touchend']) document.addEventListener(ev, unlock, { capture: true, passive: true });
@@ -964,7 +1007,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !me) return;
   keepAwake();
   if (me.isHost) broadcast();
-  else net?.send('h', { t: 'hello', pid: me.pid, name: me.name });
+  else net?.send('h', { t: 'hello', pid: me.pid, name: me.name, avatar: myAvatarPref() });
 });
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; });
 

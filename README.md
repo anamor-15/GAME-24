@@ -23,9 +23,11 @@ Game 24 multipemain berbasis web (PWA), bisa dipasang di Android dan iOS. Ada ju
 5. Sesi selesai saat **waktu habis**, atau saat **tinggal 1 pemain yang belum menjawab** (tidak perlu menunggu waktu).
 6. Dari pemain yang belum menjawab, **satu orang dipilih acak** sebagai penentu. Dia punya 20 detik untuk
    menantang **satu** pemain yang sudah menekan bel, atau melewatinya.
-7. Hasil diungkap. Pemain yang tidak menekan bel diejek ("cemen"), dan pemain yang ditantang lalu salah
-   diejek ("sok tau"). Semuanya dalam **satu pop up** di semua layar; beberapa pemain digabung dalam satu kalimat
-   ("Huuu A & B ...").
+7. Hasil diungkap, dengan **satu pop up** di semua layar (tampil sekitar 8,5 detik, ketukan di awal diabaikan):
+   - Pemain yang ditantang menjawab **salah**: yang muncul pop up milik pemain itu ("sok tau").
+   - Pemain yang ditantang menjawab **benar**, atau tidak ada yang ditantang: yang muncul pop up pemain yang tidak
+     menekan bel ("cemen"). Beberapa pemain digabung dalam satu kalimat ("A & B ...").
+   - Semua pemain menekan bel dan tidak ada yang salah ditantang: tanpa pop up.
 8. Host memulai sesi berikutnya. Tombol chat di pojok kanan atas untuk memanas-manasi lawan
    (pesan cepat atau ketik sendiri, maksimal 80 huruf). Pesan juga muncul sebagai gelembung di atas ikon pengirim.
 
@@ -47,9 +49,18 @@ Hasil **setiap** operasi harus bilangan bulat, termasuk hasil antara. 8 ÷ 4 bol
 seperti 8 ÷ (3 − 8 ÷ 3) dianggap salah. Soal hanya dipilih dari kombinasi yang punya jalan keluar bilangan bulat
 (tanpa kurung 195 soal, dengan kurung 397 soal). Alat Cek kartu 24 memakai aturan yang sama.
 
+## Avatar
+Sebelum bermain, pilih avatar di beranda (tombol bulat di samping kolom nama). Ada 16 gambar kartun benda
+(roket, pizza, payung, bohlam, kaktus, cupcake, kunci, perahu layar, balon udara, teko, kamera, es krim, awan,
+planet, kado, jangkar), tanpa wajah, hewan, atau manusia. Setiap pemain di satu room punya avatar berbeda: kalau
+pilihanmu sudah dipakai, kamu diberi yang masih kosong. Di ruang tunggu, ketuk avatarmu (tulisan **Ganti**) untuk
+menggantinya. Avatar muncul di ikon pemain, ruang tunggu, papan skor, hasil sesi, dan pop up.
+Gambarnya ada di `js/avatars.js` (SVG, gampang ditambah).
+
 ## Efek suara
 Semua suara dibuat langsung oleh browser (tanpa file audio): detak jam di 10 detik terakhir, bel saat ada pemain
-yang tahu, sorakan "buuu" dan tawa mengejek, bunyi waktu habis, tepuk tangan, dan lainnya. Tombol speaker di
+yang tahu, suara pop up yang ceria saat pop up akhir sesi muncul, bunyi waktu habis, tepuk tangan, dan lainnya.
+Tidak ada suara tawa atau sorakan. Tombol speaker di
 bagian atas (atau tautan **Suara** di beranda) untuk membisukan. Pilihan ini diingat di perangkat.
 Browser baru mengizinkan suara setelah layar disentuh sekali, jadi suara mulai berbunyi setelah sentuhan pertama.
 
@@ -76,6 +87,7 @@ pencarian menyeluruh di tes.
 |---|---|
 | `js/logic.js` | Aturan, soal, poin, solver 24 |
 | `js/sound.js` | Efek suara sintetis |
+| `js/avatars.js` | 16 avatar benda (SVG) |
 | `js/net.js`, `js/config.js` | Sambungan antar pemain |
 | `js/app.js`, `css/style.css` | Tampilan |
 | `manifest.webmanifest`, `sw.js`, `icons/` | Agar bisa dipasang di HP |
